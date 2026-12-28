@@ -187,6 +187,8 @@ GNU General Public License for more details.
 	/**
 	 * Update current readme.txt file, rather than building a new one.
 	 *
+	 * Empty image credits, recommended plugins or font credits remove their section. Omitted ones leave it unchanged.
+	 *
 	 * @param array $theme The theme data.
 	 * {
 	 *   @type string $description The theme description.
@@ -200,13 +202,10 @@ GNU General Public License for more details.
 	 */
 	public static function update( $theme, $readme_content = '' ) {
 		// Theme data.
-		$description         = $theme['description'] ?? '';
-		$author              = $theme['author'] ?? '';
-		$wp_version          = $theme['wp_version'] ?? CBT_Theme_Utils::get_current_wordpress_version();
-		$requires_wp         = ( '' === $theme['requires_wp'] ) ? CBT_Theme_Utils::get_current_wordpress_version() : $theme['requires_wp'];
-		$image_credits       = $theme['image_credits'] ?? '';
-		$recommended_plugins = $theme['recommended_plugins'] ?? '';
-		$font_credits        = $theme['font_credits'] ?? '';
+		$description = $theme['description'] ?? '';
+		$author      = $theme['author'] ?? '';
+		$wp_version  = $theme['wp_version'] ?? CBT_Theme_Utils::get_current_wordpress_version();
+		$requires_wp = ( '' === $theme['requires_wp'] ) ? CBT_Theme_Utils::get_current_wordpress_version() : $theme['requires_wp'];
 
 		// Update description.
 		$readme_content = self::add_or_update_section( 'Description', $description, $readme_content );
@@ -220,14 +219,22 @@ GNU General Public License for more details.
 		// Update "Tested up to" version.
 		$readme_content = self::add_or_update_prop( 'Tested up to', $wp_version, $readme_content );
 
-		// Update recommended plugins section.
-		$readme_content = self::add_or_update_section( 'Recommended Plugins', $recommended_plugins, $readme_content );
+		// Update the optional sections. A missing value leaves the section as is, an empty one removes it.
+		$optional_sections = array(
+			'Recommended Plugins' => 'recommended_plugins',
+			'Fonts'               => 'font_credits',
+			'Images'              => 'image_credits',
+		);
 
-		// Update font credits section.
-		$readme_content = self::add_or_update_section( 'Fonts', $font_credits, $readme_content );
+		foreach ( $optional_sections as $section_title => $key ) {
+			if ( ! isset( $theme[ $key ] ) ) {
+				continue;
+			}
 
-		// Update image credits section.
-		$readme_content = self::add_or_update_section( 'Images', $image_credits, $readme_content );
+			$readme_content = '' === trim( $theme[ $key ] )
+				? self::remove_section( $section_title, $readme_content )
+				: self::add_or_update_section( $section_title, $theme[ $key ], $readme_content );
+		}
 
 		// Sanitize the readme content.
 		$readme_content = self::sanitize( $readme_content );
@@ -275,6 +282,33 @@ GNU General Public License for more details.
 		}
 
 		return $updated_content;
+	}
+
+	/**
+	 * Remove a section, including its title, from the readme content.
+	 *
+	 * Sections without content of their own, such as those directly followed by a subsection, are left unchanged.
+	 *
+	 * @param string $section_title  Section to remove.
+	 * @param string $readme_content Current readme content.
+	 * @return string The readme content without the section.
+	 */
+	public static function remove_section( $section_title, $readme_content ) {
+		// Titles are matched case-insensitively, consistent with get_sections().
+		$title = '^={2,3}[ \t]*' . preg_quote( $section_title, '/' ) . '[ \t]*={2,3}[ \t]*\R';
+		// Skip sections without content, and the readme header of a theme named like the section.
+		$skip = '(?!\s*(?:==|Contributors:|\z))';
+		// Match up to the next section title, or the end of the content.
+		$content         = '.*?(?=^={2,3}[^=]|\z)';
+		$updated_content = preg_replace( "/{$title}{$skip}{$content}/msi", '', $readme_content );
+
+		// Nothing was removed, or the replacement failed.
+		if ( null === $updated_content || $updated_content === $readme_content ) {
+			return $readme_content;
+		}
+
+		// Avoid leaving extra blank lines behind when the last section is removed.
+		return rtrim( $updated_content ) . "\n";
 	}
 
 	/**

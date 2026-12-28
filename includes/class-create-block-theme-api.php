@@ -333,6 +333,13 @@ class CBT_Theme_API {
 	public function rest_update_theme( $request ) {
 		$theme = $this->sanitize_theme_data( $request->get_params() );
 
+		// Sanitizing defaults omitted fields to an empty string, which would remove their readme.txt section.
+		foreach ( array( 'recommended_plugins', 'font_credits', 'image_credits' ) as $field ) {
+			if ( null === $request->get_param( $field ) ) {
+				unset( $theme[ $field ] );
+			}
+		}
+
 		// Update the metadata of the theme in the style.css file
 		$style_css = file_get_contents( get_stylesheet_directory() . '/style.css' );
 		$style_css = CBT_Theme_Styles::update_style_css( $style_css, $theme );
