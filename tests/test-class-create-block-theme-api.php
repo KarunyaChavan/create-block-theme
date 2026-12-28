@@ -224,6 +224,55 @@ class Test_Create_Block_Theme_Api extends WP_UnitTestCase {
 		}
 	}
 
+	public function test_update_endpoint_removes_cleared_readme_sections_only() {
+		$admin = $this->factory->user->create( array( 'role' => 'administrator' ) );
+		wp_set_current_user( $admin );
+		if ( is_multisite() ) {
+			grant_super_admin( $admin );
+		}
+
+		$original_stylesheet = get_stylesheet();
+		$test_theme_slug     = $this->create_blank_theme();
+
+		try {
+			$this->update_theme_metadata(
+				array(
+					'recommended_plugins' => 'Contact Form 7',
+					'image_credits'       => 'photo.jpg',
+				)
+			);
+			$sections = CBT_Theme_Readme::get_sections();
+			$this->assertSame( 'Contact Form 7', $sections['recommended_plugins'] );
+			$this->assertSame( 'photo.jpg', $sections['images'] );
+
+			// Omitted and null values should leave the sections unchanged.
+			$this->update_theme_metadata( array( 'recommended_plugins' => null ) );
+			$sections = CBT_Theme_Readme::get_sections();
+			$this->assertSame( 'Contact Form 7', $sections['recommended_plugins'] );
+			$this->assertSame( 'photo.jpg', $sections['images'] );
+
+			// An empty value should only remove its own section.
+			$this->update_theme_metadata( array( 'recommended_plugins' => '' ) );
+			$sections = CBT_Theme_Readme::get_sections();
+			$this->assertArrayNotHasKey( 'recommended_plugins', $sections );
+			$this->assertSame( 'photo.jpg', $sections['images'] );
+		} finally {
+			$this->uninstall_theme( $test_theme_slug, $original_stylesheet );
+			if ( is_multisite() ) {
+				revoke_super_admin( $admin );
+			}
+		}
+	}
+
+	private function update_theme_metadata( $params ) {
+		$request = new WP_REST_Request( 'POST', '/create-block-theme/v1/update' );
+		$request->set_param( 'name', wp_get_theme()->get( 'Name' ) );
+		foreach ( $params as $key => $value ) {
+			$request->set_param( $key, $value );
+		}
+		$this->assertSame( 200, rest_do_request( $request )->get_status() );
+	}
+
 	/**
 	 * Create + activate a blank block theme using the plugin's own
 	 * /create-blank endpoint, so wp_is_block_theme() returns true. Mirrors

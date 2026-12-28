@@ -41,6 +41,65 @@ class CBT_ThemeReadme_Update extends CBT_Theme_Readme_UnitTestCase {
 		}
 	}
 
+	/**
+	 * @dataProvider data_optional_sections
+	 */
+	public function test_update_removes_section_when_value_is_empty( $key, $section_title ) {
+		$theme  = $this->get_theme_data();
+		$readme = CBT_Theme_Readme::update( $theme, CBT_Theme_Readme::get_content() );
+		$this->assertStringContainsString( "== $section_title ==", $readme, 'The section should exist before clearing it.' );
+
+		$cleared_value = $theme[ $key ];
+		$theme[ $key ] = '';
+		$readme        = CBT_Theme_Readme::update( $theme, $readme );
+
+		$this->assertStringNotContainsString( "== $section_title ==", $readme, 'The cleared section title is still present.' );
+		$this->assertStringNotContainsString( $cleared_value, $readme, 'The cleared section content is still present.' );
+
+		// The remaining sections should be untouched.
+		foreach ( $this->data_optional_sections() as list( $other_key, $other_title ) ) {
+			if ( $other_key !== $key ) {
+				$this->assertStringContainsString( "== $other_title ==\n\n{$theme[ $other_key ]}", $readme, "The $other_title section is missing." );
+			}
+		}
+		$this->assertStringContainsString( '== Changelog ==', $readme, 'The changelog is missing.' );
+		$this->assertStringContainsString( '== Copyright ==', $readme, 'The copyright is missing.' );
+	}
+
+	/**
+	 * @dataProvider data_optional_sections
+	 */
+	public function test_update_keeps_section_when_value_is_omitted( $key, $section_title ) {
+		$theme  = $this->get_theme_data();
+		$readme = CBT_Theme_Readme::update( $theme, CBT_Theme_Readme::get_content() );
+
+		$expected_section = "== $section_title ==\n\n{$theme[ $key ]}";
+		unset( $theme[ $key ] );
+		$readme = CBT_Theme_Readme::update( $theme, $readme );
+
+		$this->assertStringContainsString( $expected_section, $readme, 'The omitted section should be left unchanged.' );
+	}
+
+	public function data_optional_sections() {
+		return array(
+			'recommended plugins' => array( 'recommended_plugins', 'Recommended Plugins' ),
+			'font credits'        => array( 'font_credits', 'Fonts' ),
+			'image credits'       => array( 'image_credits', 'Images' ),
+		);
+	}
+
+	private function get_theme_data() {
+		return array(
+			'description'         => 'New theme description',
+			'author'              => 'New theme author',
+			'wp_version'          => '12.12',
+			'requires_wp'         => '',
+			'image_credits'       => 'New image credits',
+			'recommended_plugins' => 'New recommended plugins',
+			'font_credits'        => 'New font credits',
+		);
+	}
+
 	public function data_test_update() {
 		return array(
 			'complete data'        => array(
